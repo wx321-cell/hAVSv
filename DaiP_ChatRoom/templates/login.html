@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DaiP智能聊天室 - 登录</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-box">
+            <h1>DaiP智能聊天室</h1>
+            <div class="input-group">
+                <label for="username">昵称：</label>
+                <input type="text" id="username" placeholder="请输入您的昵称" required>
+            </div>
+            <div class="input-group">
+                <label for="server">服务器：</label>
+                <select id="server" required>
+                    <option value="">请选择服务器</option>
+                    <!-- 服务器选项将通过JavaScript动态加载 -->
+                </select>
+            </div>
+            <button id="login-btn">登录</button>
+            <div id="error-message" class="error-message"></div>
+        </div>
+    </div>
+    
+    <script>
+        // 加载配置文件并填充服务器列表
+        async function loadConfig() {
+            try {
+                const response = await fetch('/config.json');
+                const config = await response.json();
+                const serverSelect = document.getElementById('server');
+                
+                config.servers.forEach(server => {
+                    const option = document.createElement('option');
+                    option.value = server.url;
+                    option.textContent = server.name;
+                    serverSelect.appendChild(option);
+                });
+            } catch (error) {
+                console.error('加载配置失败:', error);
+                const errorMessage = document.getElementById('error-message');
+                errorMessage.textContent = '加载服务器配置失败，请稍后再试';
+                errorMessage.style.display = 'block';
+            }
+        }
+        
+        // 登录处理
+        document.getElementById('login-btn').addEventListener('click', async function() {
+            const username = document.getElementById('username').value.trim();
+            const serverUrl = document.getElementById('server').value;
+            const errorMessage = document.getElementById('error-message');
+            
+            // 简单验证
+            if (!username) {
+                errorMessage.textContent = '请输入昵称';
+                errorMessage.style.display = 'block';
+                return;
+            }
+            
+            if (!serverUrl) {
+                errorMessage.textContent = '请选择服务器';
+                errorMessage.style.display = 'block';
+                return;
+            }
+            
+            // 清除错误信息
+            errorMessage.style.display = 'none';
+            
+            // 存储用户信息到localStorage，以便在聊天页面使用
+            localStorage.setItem('username', username);
+            localStorage.setItem('serverUrl', serverUrl);
+            
+            // 跳转到聊天页面
+            window.location.href = '/chat';
+        });
+        
+        // 页面加载时加载配置
+        window.addEventListener('load', loadConfig);
+    </script>
+</body>
+</html>

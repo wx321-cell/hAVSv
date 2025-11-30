@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DaiP智能聊天室</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">
+            <h2>DaiP智能聊天室</h2>
+            <button id="logout-btn">退出</button>
+        </div>
+        
+        <div class="chat-content">
+            <div class="online-users">
+                <h3>在线用户 (<span id="user-count">0</span>)</h3>
+                <ul id="user-list">
+                    <!-- 在线用户列表将通过JavaScript动态更新 -->
+                </ul>
+            </div>
+            
+            <div class="messages">
+                <div id="message-list">
+                    <!-- 消息将通过JavaScript动态显示 -->
+                </div>
+            </div>
+        </div>
+        
+        <div class="chat-input">
+            <input type="text" id="message-input" placeholder="输入消息... 支持@电影 url和@川小农命令" autocomplete="off">
+            <button id="send-btn">发送</button>
+            <div class="emoji-picker" id="emoji-picker">
+                <!-- Emoji将通过JavaScript动态生成 -->
+            </div>
+            <button id="emoji-btn">😊</button>
+        </div>
+    </div>
+    
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script>
+        // 获取用户信息
+        const username = localStorage.getItem('username');
+        const serverUrl = localStorage.getItem('serverUrl');
+        
+        // 如果没有用户信息，返回登录页
+        if (!username || !serverUrl) {
+            window.location.href = '/';
+        }
+        
+        // 连接WebSocket服务器
+        const socket = io.connect(serverUrl, {
+            reconnectionAttempts: 5,
+            reconnectionDelay: 1000
+        });
+        
+        // 连接成功
+        socket.on('connect', () => {
+            console.log('已连接到服务器');
+            // 发送登录信息
+            socket.emit('login', { username: username });
+        });
+        
+        // 登录成功
+        socket.on('login_success', (data) => {
+            console.log('登录成功', data);
+        });
+        
+        // 登录失败
+        socket.on('login_error', (data) => {
+            alert(data.message);
+            window.location.href = '/';
+        });
+        
+        // 收到新消息
+        socket.on('new_message', (data) => {
+            addMessage(data.username, data.message, data.type);
+        });
+        
+        // 用户加入
+        socket.on('user_joined', (data) => {
+            updateUserList(data.users);
+            addSystemMessage(`${data.username} 加入了聊天室`);
+        });
+        
+        // 用户离开
+        socket.on('user_left', (data) => {
+            updateUserList(data.users);
+            addSystemMessage(`${data.username} 离开了聊天室`);
+        });
+        
+        // 连接断开
+        socket.on('disconnect', () => {
+            console.log('与服务器断开连接');
+            addSystemMessage('您已与服务器断开连接');
+        });
+        
+        // 重连失败
+        socket.on('reconnect_failed', () => {
+            console.log('重连失败');
+            addSystemMessage('重连服务器失败，请刷新页面重试');
+        });
+        
+        // 添加消息到消息列表
+        function addMessage(sender, content, type = 'text') {
+            const messageList = document.getElementById('message-list');
+            const messageItem = document.createElement('div');
+            messageItem.className = 'message';
+            messageItem.classList.add(sender === username ? 'own' : 'other');
+            
+            if (type === 'text') {
+                messageItem.innerHTML = `
+                    <div class="message-header">
+                        <span class="username">${sender}</span>
+                    </div>
+                    <div class="message-content">${content}</div>
+                `;
+            } else if (type === 'movie') {
+                // 显示原始解析URL以便调试
+                messageItem.innerHTML = `
+                    <div class="message-header">
+                        <span class="username">${sender}</span>
+                    </div>
+                    <div class="message-content">
+                        <div class="movie-player">
+                            <iframe width="100%" height="400" src="${content}" frameborder="0" 
+                                sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-top-navigation-by-user-activation" 
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen">
+                                您的浏览器不支持iframe
+                            </iframe>
+                            <div class="movie-url-debug" style="margin-top: 5px; font-size: 12px; color: #666; word-break: break-all;">
+                                解析链接: ${content}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            messageList.appendChild(messageItem);
+            // 滚动到底部
+            messageList.scrollTop = messageList.scrollHeight;
+        }
+        
+        // 添加系统消息
+        function addSystemMessage(content) {
+            const messageList = document.getElementById('message-list');
+            const messageItem = document.createElement('div');
+            messageItem.className = 'message system';
+            messageItem.innerHTML = `<div class="system-message">${content}</div>`;
+            messageList.appendChild(messageItem);
+            // 滚动到底部
+            messageList.scrollTop = messageList.scrollHeight;
+        }
+        
+        // 更新用户列表
+        function updateUserList(users) {
+            const userList = document.getElementById('user-list');
+            const userCount = document.getElementById('user-count');
+            
+            userList.innerHTML = '';
+            users.forEach(user => {
+                const li = document.createElement('li');
+                li.textContent = user;
+                if (user === username) {
+                    li.classList.add('current-user');
+                    li.textContent += ' (你)';
+                }
+                userList.appendChild(li);
+            });
+            
+            userCount.textContent = users.length;
+        }
+        
+        // 发送消息
+        document.getElementById('send-btn').addEventListener('click', sendMessage);
+        document.getElementById('message-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+        
+        function sendMessage() {
+            const messageInput = document.getElementById('message-input');
+            const message = messageInput.value.trim();
+            
+            if (message) {
+                socket.emit('send_message', { message: message });
+                messageInput.value = '';
+            }
+        }
+        
+        // 退出登录
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            socket.disconnect();
+            localStorage.removeItem('username');
+            localStorage.removeItem('serverUrl');
+            window.location.href = '/';
+        });
+        
+        // Emoji选择器功能
+        const emojiBtn = document.getElementById('emoji-btn');
+        const emojiPicker = document.getElementById('emoji-picker');
+        
+        emojiBtn.addEventListener('click', () => {
+            emojiPicker.style.display = emojiPicker.style.display === 'block' ? 'none' : 'block';
+        });
+        
+        // 生成常用emoji
+        const emojis = ['😊', '😂', '😍', '🤔', '😅', '❤️', '👍', '🎉', '🔥', '🙏'];
+        emojis.forEach(emoji => {
+            const emojiItem = document.createElement('span');
+            emojiItem.className = 'emoji-item';
+            emojiItem.textContent = emoji;
+            emojiItem.addEventListener('click', () => {
+                document.getElementById('message-input').value += emoji;
+                emojiPicker.style.display = 'none';
+            });
+            emojiPicker.appendChild(emojiItem);
+        });
+        
+        // 点击其他地方关闭emoji选择器
+        document.addEventListener('click', (e) => {
+            if (!emojiBtn.contains(e.target) && !emojiPicker.contains(e.target)) {
+                emojiPicker.style.display = 'none';
+            }
+        });
+        
+        // 页面加载完成后添加欢迎消息
+        window.addEventListener('load', () => {
+            addSystemMessage('欢迎来到DaiP智能聊天室！');
+            addSystemMessage('使用说明：输入@电影 url可以分享电影，输入@川小农 问题可以与AI聊天。');
+        });
+    </script>
+</body>
+</html>
